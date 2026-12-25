@@ -43,6 +43,15 @@ Anything that needs a choice, such as "choose 2 skills" or "+2/+1 to three abili
 - Spell save DC, spell attack, cantrips and prepared counts, and spell slots, including multiclassing and Pact Magic
 - Carrying weight, coins and attunement
 
+### Tracking things at the table
+
+- **Trackers:** click **Add tracker** for anything with limited uses, such as Rage, Focus Points, Channel Divinity or Lucky. Give it a maximum and pick when it comes back: on a short or long rest, on a long rest, or only by hand. The rest buttons refill it.
+- **Item charges:** magic items with charges (a Wand of Magic Missiles, a Staff of Power) get a charge counter in the inventory and under Trackers. The Long rest button recharges them and rolls the dice for you (e.g. 1d6 + 1 at dawn). You can set charges by hand in an item's details.
+- **Concentration:** pick the spell you're concentrating on, or press **Concentrate on this** on a spell. Taking damage reminds you of the Constitution save and its DC. Dropping to 0 hit points or becoming incapacitated ends it.
+- **Conditions:** click a condition to turn it on and see a short reminder of what it does, with a link to the full rules. Exhaustion has its own level, and a long rest lowers it by one.
+
+The sheet follows your device's light or dark mode. The theme button in the top bar switches between Auto, Light and Dark.
+
 Anything can be adjusted by hand. Every number has a bonus or override field.
 
 ## Keeping your characters safe

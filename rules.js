@@ -43,6 +43,7 @@ const Rules = (() => {
       attacks: [], currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 }, skills: {}, saves: {},
       hp: { current: null, temp: 0, maxOverride: null, bonus: 0 }, acOverride: null, acBonus: 0, speedOverride: null, initBonus: 0,
       hitDiceUsed: {}, deathSaves: { s: 0, f: 0 }, slotsUsed: {}, pactUsed: 0,
+      trackers: [], conditions: [], exhaustion: 0, concentration: "",
       extraProficiencies: "", extraLanguages: "", dismissedHints: [], imports: [],
       notes: { personality: "", ideals: "", bonds: "", flaws: "", appearance: "", backstory: "", allies: "", other: "" },
     };
@@ -65,6 +66,8 @@ const Rules = (() => {
       bonusAc: num(e.bonusAc), bonusSavingThrow: num(e.bonusSavingThrow),
       reqAttune: e.reqAttune ? (e.reqAttune === true ? "Requires attunement" : `Requires attunement ${stripTags(e.reqAttune)}`) : "",
       strength: e.strength || "", stealth: !!e.stealth,
+      charges: chargeCount(e.charges), chargesUsed: 0, recharge: e.recharge || "",
+      rechargeAmount: e.rechargeAmount != null ? stripTags(e.rechargeAmount) : "",
       entries: e.entries || [], equipped: false, attuned: false, notes: "",
     };
   }
@@ -511,10 +514,72 @@ const Rules = (() => {
     return bits.filter(Boolean).join(", ");
   }
 
+  // ------------------------------------------------------------------ trackers, charges, conditions
+
+  // Item charges are a number, or now and then a dice expression such as "{@dice 1d6 + 1}" (use its maximum).
+  function chargeCount(v) {
+    if (typeof v === "number") return Math.max(0, Math.floor(v));
+    const d = parseDice(stripTags(v));
+    return d ? d.n * d.faces + d.plus : 0;
+  }
+
+  function parseDice(expr) {
+    const s = String(expr ?? "").replace(/\s+/g, "");
+    let m = s.match(/^(\d*)d(\d+)([+-]\d+)?$/i);
+    if (m) return { n: Number(m[1] || 1), faces: Number(m[2]), plus: Number(m[3] || 0) };
+    m = s.match(/^\d+$/);
+    return m ? { n: 0, faces: 0, plus: Number(s) } : null;
+  }
+
+  // Rolls "1d6 + 1" and returns { total, rolls }, or null if it isn't a dice expression.
+  function rollDice(expr) {
+    const d = parseDice(expr);
+    if (!d) return null;
+    const rolls = Array.from({ length: d.n }, () => 1 + Math.floor(Math.random() * d.faces));
+    return { total: Math.max(0, rolls.reduce((a, b) => a + b, 0) + d.plus), rolls };
+  }
+
+  const RECHARGE = { dawn: "at dawn", dusk: "at dusk", midnight: "at midnight", restLong: "on a long rest", restShort: "on a short or long rest", special: "as described" };
+  // Recharges the Long rest button applies (a long rest usually spans a dawn).
+  const LONG_REST_RECHARGE = ["dawn", "dusk", "midnight", "restLong", "restShort"];
+
+  const TRACKER_RESETS = [["short", "Short or long rest"], ["long", "Long rest"], ["manual", "Never (reset by hand)"]];
+
+  // Short reminders of each condition's effects (2024 rules; the 2014 versions differ only in small ways).
+  const CONDITIONS = [
+    ["Blinded", "Can't see and automatically fail checks that need sight. Attacks against you have advantage; your attacks have disadvantage."],
+    ["Charmed", "Can't attack the charmer or target it with harmful abilities or magic. The charmer has advantage on checks to interact with you socially."],
+    ["Deafened", "Can't hear and automatically fail checks that need hearing."],
+    ["Frightened", "Disadvantage on ability checks and attacks while the source of fear is in sight. You can't willingly move closer to it."],
+    ["Grappled", "Speed 0. Disadvantage on attacks against anyone other than the grappler. The grappler can drag or carry you."],
+    ["Incapacitated", "No actions, bonus actions or reactions. Concentration is broken. Can't speak. Disadvantage on Initiative."],
+    ["Invisible", "Advantage on Initiative. Attacks against you have disadvantage, and your attacks have advantage, unless the other creature can somehow see you."],
+    ["Paralyzed", "Incapacitated, speed 0. Automatically fail Strength and Dexterity saves. Attacks against you have advantage, and hits from within 5 feet are critical hits."],
+    ["Petrified", "Turned to stone: incapacitated, speed 0. Attacks against you have advantage. Automatically fail Strength and Dexterity saves. Resistance to all damage, immune to poison."],
+    ["Poisoned", "Disadvantage on attack rolls and ability checks."],
+    ["Prone", "You can only crawl, or spend half your speed to stand up. Disadvantage on attacks. Attacks against you have advantage within 5 feet, disadvantage from farther away."],
+    ["Restrained", "Speed 0. Attacks against you have advantage; your attacks have disadvantage. Disadvantage on Dexterity saves."],
+    ["Stunned", "Incapacitated. Automatically fail Strength and Dexterity saves. Attacks against you have advantage."],
+    ["Unconscious", "Incapacitated and prone, and you drop whatever you're holding. Speed 0. Automatically fail Strength and Dexterity saves. Attacks against you have advantage, and hits from within 5 feet are critical hits."],
+  ];
+  // Conditions that make you Incapacitated, which ends concentration.
+  const BREAKS_CONCENTRATION = ["Incapacitated", "Paralyzed", "Petrified", "Stunned", "Unconscious"];
+
+  function exhaustionText(level, classic) {
+    if (!level) return "";
+    if (!classic) return `−${2 * level} to every d20 test (attacks, saves and ability checks) and −${5 * level} ft. speed.${level >= 6 ? " At level 6 you die." : ""} A long rest removes 1 level.`;
+    const steps = ["Disadvantage on ability checks", "speed halved", "disadvantage on attacks and saves", "hit point maximum halved", "speed 0", "death"];
+    return `${steps.slice(0, level).join("; ")}. A long rest with food and drink removes 1 level.`;
+  }
+
+  // 2024 rules cap the concentration DC at 30.
+  const concentrationDC = (damage) => Math.min(30, Math.max(10, Math.floor(damage / 2)));
+
   function sizeName(sz) { return ({ T: "Tiny", S: "Small", M: "Medium", L: "Large", H: "Huge", G: "Gargantuan" })[sz] || sz; }
 
   return {
     ABILS, ABIL_NAMES, SKILLS, SCHOOLS, DMG, PROPS, newCharacter, applyImport, normalizeItem, normalizeSpell, derive, mod, fmt, uid, titleCase, stripTags,
     spellLevelSchool, spellTime, spellRange, spellComponents, spellDuration, isConc, isRitual, itemMeta, sizeName, totalLevel,
+    chargeCount, rollDice, RECHARGE, LONG_REST_RECHARGE, TRACKER_RESETS, CONDITIONS, BREAKS_CONCENTRATION, exhaustionText, concentrationDC,
   };
 })();

@@ -18,6 +18,7 @@ function migrate(c) {
   for (const k of Object.keys(d.notes)) if (c.notes[k] === undefined) c.notes[k] = "";
   for (const k of Object.keys(d.hp)) if (c.hp[k] === undefined) c.hp[k] = d.hp[k];
   for (const a of Rules.ABILS) if (!c.abilities[a]) c.abilities[a] = { base: 10, bonus: 0 };
+  c.inventory.forEach((i) => { if (i.charges === undefined) Object.assign(i, { charges: 0, chargesUsed: 0, recharge: "", rechargeAmount: "" }); });
   return c;
 }
 
@@ -63,12 +64,12 @@ function save() {
 
 // ------------------------------------------------------------------ toasts
 
-function toast(msg, isError) {
+function toast(msg, isError, ms) {
   const el = document.createElement("div");
   el.className = `toast${isError ? " error" : ""}`;
   el.textContent = msg;
   $("#toasts").appendChild(el);
-  setTimeout(() => { el.classList.add("leaving"); setTimeout(() => el.remove(), 350); }, isError ? 8000 : 4000);
+  setTimeout(() => { el.classList.add("leaving"); setTimeout(() => el.remove(), 350); }, ms || (isError ? 8000 : 4000));
 }
 
 // ------------------------------------------------------------------ importing
@@ -217,6 +218,8 @@ function sheet(c, d) {
       <aside>${abilityBlock(c, d)}${savesBlock(c, d)}${skillsBlock(c, d)}</aside>
       <section>
         ${combatBlock(c, d)}
+        ${statusBlock(c, d)}
+        ${trackersBlock(c)}
         ${choicesBlock(d)}
         ${attacksBlock(c, d)}
         ${tabsBlock(c, d)}
@@ -321,6 +324,101 @@ function combatBlock(c, d) {
         <span><button class="small-btn" data-action="short-rest">Short rest</button> <button class="small-btn" data-action="long-rest">Long rest</button></span>
       </div>
     </div>
+  </div>`;
+}
+
+// 2014 rules apply only when every class on the sheet is a 2014 class.
+const isClassic = (c) => c.classes.length > 0 && c.classes.every((k) => (k.edition || "classic") !== "one");
+
+const selectOpts = (pairs, cur) => pairs.map(([v, label]) => `<option value="${esc(v)}" ${String(cur ?? "") === String(v) ? "selected" : ""}>${esc(label)}</option>`).join("");
+
+function statusBlock(c, d) {
+  const classic = isClassic(c);
+  const concSpells = [...new Set(c.spells.filter(Rules.isConc).map((s) => s.name))].sort();
+  const active = new Set(c.conditions);
+  const chips = Rules.CONDITIONS.map(([name, text]) => `<button class="cond-chip" data-action="condition" data-name="${esc(name)}" aria-pressed="${active.has(name)}" title="${esc(text)}">${esc(name)}</button>`).join("");
+  const exh = Number(c.exhaustion) || 0;
+  const ruleLink = (name) => `https://5e.tools/conditionsdiseases.html#${encodeURIComponent(name.toLowerCase())}_${classic ? "phb" : "xphb"}`;
+  const notes = Rules.CONDITIONS.filter(([name]) => active.has(name)).map(([name, text]) => [name, text]);
+  if (exh) notes.push([`Exhaustion ${exh}`, Rules.exhaustionText(exh, classic), "Exhaustion"]);
+  return `<div class="block status">
+    <div class="conc ${c.concentration ? "on" : ""}">
+      <label class="conc-label" for="concInput">Concentrating on</label>
+      <input id="concInput" class="conc-input" list="concSpells" ${bind("concentration")} placeholder="Nothing" autocomplete="off">
+      <datalist id="concSpells">${concSpells.map((n) => `<option value="${esc(n)}">`).join("")}</datalist>
+      ${c.concentration
+        ? `<span class="conc-save">When you take damage: Constitution save <b>${sgn(d.saves.con.value)}</b>, DC 10 or half the damage</span>
+           <button class="small-btn" data-action="end-conc">End</button>`
+        : `<span class="note">Pick a concentration spell, or type anything.</span>`}
+    </div>
+    <div class="cond-row">
+      <span class="cond-title">Conditions</span>
+      <div class="cond-chips">${chips}
+        <label class="exh ${exh ? "on" : ""}">Exhaustion <select data-bind="exhaustion" data-type="int" aria-label="Exhaustion level">${selectOpts([0, 1, 2, 3, 4, 5, 6].map((n) => [n, n ? String(n) : "none"]), exh)}</select></label>
+      </div>
+    </div>
+    ${notes.length ? `<ul class="cond-notes">${notes.map(([name, text, link]) => `<li><b>${esc(name)}</b> ${esc(text)} <a href="${esc(ruleLink(link || name))}" target="_blank" rel="noopener" class="link-btn">Full rules</a></li>`).join("")}</ul>` : ""}
+  </div>`;
+}
+
+// A limited-use counter. Pips when small (filled = used, like spell slots), a number box when large.
+function counter(kind, uid, used, max, label) {
+  max = Math.max(0, Number(max) || 0);
+  used = Math.min(max, Math.max(0, Number(used) || 0));
+  const left = max - used;
+  const data = `data-kind="${kind}" data-uid="${esc(uid)}"`;
+  const body = max <= 12
+    ? `<span class="pips">${Array.from({ length: max }, (_, i) => `<button class="pip ${i < used ? "on" : ""}" data-action="ctr-pip" ${data} data-i="${i}" aria-label="${esc(label)} ${i + 1}${i < used ? " (used)" : ""}"></button>`).join("")}</span>
+       <span class="ctr-left">${left} of ${max} left</span>`
+    : `<input type="number" class="ctr-input" min="0" max="${max}" value="${left}" data-counter="${kind}" data-uid="${esc(uid)}" data-focus-key="ctr:${kind}:${esc(uid)}" aria-label="${esc(label)} left"><span class="ctr-left">of ${max} left</span>`;
+  return `<span class="counter">
+    <button class="step" data-action="ctr-use" ${data} ${left <= 0 ? "disabled" : ""} aria-label="Use one ${esc(label)}" title="Use one">−</button>
+    ${body}
+    <button class="step" data-action="ctr-regain" ${data} ${used <= 0 ? "disabled" : ""} aria-label="Regain one ${esc(label)}" title="Regain one">+</button>
+  </span>`;
+}
+
+function counterRef(kind, uid) {
+  const c = state.char;
+  if (kind === "tracker") { const t = c.trackers.find((x) => x.uid === uid); return t && { o: t, used: "used", max: Number(t.max) || 0 }; }
+  const i = c.inventory.find((x) => x.uid === uid);
+  return i && { o: i, used: "chargesUsed", max: Number(i.charges) || 0 };
+}
+
+function setUsed(kind, uid, fn) {
+  const r = counterRef(kind, uid);
+  if (!r) return;
+  const cur = Math.min(r.max, Number(r.o[r.used]) || 0);
+  r.o[r.used] = Math.min(r.max, Math.max(0, fn(cur)));
+  save(); render();
+}
+
+function rechargeNote(i) {
+  if (!i.recharge) return "";
+  const amt = i.rechargeAmount && !/^\s*$/.test(i.rechargeAmount) ? `regains ${i.rechargeAmount}` : "regains all";
+  return i.recharge === "special" ? "regains charges as described" : `${amt} ${Rules.RECHARGE[i.recharge] || i.recharge}`;
+}
+
+function trackersBlock(c) {
+  const charged = c.inventory.filter((i) => Number(i.charges) > 0);
+  const rows = c.trackers.map((t) => `<div class="tracker">
+      <input class="tracker-name" ${bind(`trackers.#${t.uid}.name`)} data-live="1" placeholder="Name, e.g. Rage" aria-label="Tracker name">
+      ${counter("tracker", t.uid, t.used, t.max, t.name || "use")}
+      <span class="tracker-set">
+        <label>max <input type="number" min="0" max="99" ${bind(`trackers.#${t.uid}.max`, "int", 'data-min="0" data-max="99"')} aria-label="${esc(t.name || "Tracker")} maximum"></label>
+        <label>resets on <select data-bind="trackers.#${t.uid}.reset" aria-label="${esc(t.name || "Tracker")} resets on">${selectOpts(Rules.TRACKER_RESETS, t.reset)}</select></label>
+        <button class="icon-btn" data-action="remove-tracker" data-uid="${t.uid}" title="Remove tracker" aria-label="Remove ${esc(t.name || "tracker")}">×</button>
+      </span>
+    </div>`).join("");
+  const items = charged.map((i) => `<div class="tracker">
+      <span class="tracker-name item-name" title="Charges on an item in your inventory">${esc(i.name)}</span>
+      ${counter("item", i.uid, i.chargesUsed, i.charges, `${i.name} charge`)}
+      <span class="tracker-set note">${esc(rechargeNote(i) || "charges")}</span>
+    </div>`).join("");
+  return `<div class="block trackers-block">
+    <h2 class="section-title">Trackers <span class="aside"><button class="small-btn" data-action="add-tracker">Add tracker</button></span></h2>
+    ${rows || items ? `<div class="trackers">${rows}${items}</div>`
+      : `<p class="empty">Track anything with limited uses, such as Rage, Focus Points, Channel Divinity or Lucky. Set its maximum and when it comes back, and the rest buttons refill it. Magic items with charges show up here too.</p>`}
   </div>`;
 }
 
@@ -493,7 +591,8 @@ function spellsPanel(c, d) {
     html += list.map((s) => {
       const key = `spell:${s.uid}`;
       const open = state.printing || state.open.has(key);
-      const tags = `${Rules.isConc(s) ? '<span class="tag" title="Concentration">C</span>' : ""}${Rules.isRitual(s) ? '<span class="tag" title="Ritual">R</span>' : ""}`;
+      const concOn = Rules.isConc(s) && c.concentration === s.name;
+      const tags = `${Rules.isConc(s) ? `<span class="tag ${concOn ? "on" : ""}" title="${concOn ? "You're concentrating on this" : "Concentration"}">C</span>` : ""}${Rules.isRitual(s) ? '<span class="tag" title="Ritual">R</span>' : ""}`;
       return `<div class="feat ${open ? "open" : ""}"><div style="display:flex;align-items:center;gap:10px">
         ${s.level ? `<input type="checkbox" class="prep" ${bind(`spells.#${s.uid}.prepared`, "bool")} aria-label="Prepared: ${esc(s.name)}" title="Prepared">` : `<span style="width:15px"></span>`}
         <button class="feat-head" data-action="toggle" data-key="${key}" aria-expanded="${open}">
@@ -506,7 +605,7 @@ function spellsPanel(c, d) {
           <div class="spell-facts"><div><b>Casting time</b>${esc(Rules.spellTime(s))}</div><div><b>Range</b>${esc(Rules.spellRange(s))}</div>
           <div><b>Components</b>${esc(Rules.spellComponents(s))}</div><div><b>Duration</b>${esc(Rules.spellDuration(s))}</div></div>
           ${R.entries(s.entries)}${R.entries(s.entriesHigherLevel)}
-          <div class="feat-actions">${openLink(s.url)}<button class="small-btn danger" data-action="remove-spell" data-uid="${s.uid}">Remove spell</button></div>
+          <div class="feat-actions">${Rules.isConc(s) ? (concOn ? `<button class="small-btn" data-action="end-conc">Stop concentrating</button>` : `<button class="small-btn" data-action="concentrate" data-name="${esc(s.name)}">Concentrate on this</button>`) : ""}${openLink(s.url)}<button class="small-btn danger" data-action="remove-spell" data-uid="${s.uid}">Remove spell</button></div>
         </div>` : ""}</div>`;
     }).join("");
   });
@@ -525,7 +624,8 @@ function inventoryPanel(c, d) {
       const open = state.printing || state.open.has(key);
       html += `<tr class="inv-row">
         <td><input type="checkbox" class="prep" ${bind(`inventory.#${i.uid}.equipped`, "bool")} aria-label="Equip ${esc(i.name)}"></td>
-        <td><button class="inv-name" data-action="toggle" data-key="${key}" aria-expanded="${open}">${esc(i.name)}</button><div class="note">${esc(Rules.itemMeta(i))}</div></td>
+        <td><button class="inv-name" data-action="toggle" data-key="${key}" aria-expanded="${open}">${esc(i.name)}</button><div class="note">${esc(Rules.itemMeta(i))}</div>
+          ${Number(i.charges) > 0 ? `<div class="inv-charges"><span class="note">Charges</span> ${counter("item", i.uid, i.chargesUsed, i.charges, `${i.name} charge`)}<span class="note">${esc(rechargeNote(i))}</span></div>` : ""}</td>
         <td><input class="qty" type="number" min="0" ${bind(`inventory.#${i.uid}.qty`, "int", 'data-min="0"')} aria-label="Quantity of ${esc(i.name)}"></td>
         <td class="muted">${i.weight ? fmtLb(i.weight * i.qty) : "—"}</td>
         <td>${i.reqAttune ? `<button class="attune" data-action="attune" data-uid="${i.uid}" aria-pressed="${!!i.attuned}" title="${esc(i.reqAttune)}">${i.attuned ? "Attuned" : "Attune"}</button>` : ""}</td>
@@ -533,6 +633,11 @@ function inventoryPanel(c, d) {
       if (open) {
         html += `<tr class="inv-detail"><td></td><td colspan="5"><div class="rt">${R.entries(i.entries) || (i.source ? "" : `<p class="muted">Custom item.</p>`)}</div>
           <div class="stack" style="max-width:78ch"><label>Notes<textarea class="area" style="min-height:50px" ${bind(`inventory.#${i.uid}.notes`)} data-live="1">${esc(i.notes || "")}</textarea></label></div>
+          <div class="feat-actions charge-set">
+            <label class="note">Charges <input type="number" min="0" max="999" style="width:4em" ${bind(`inventory.#${i.uid}.charges`, "int", 'data-min="0" data-max="999"')}></label>
+            <label class="note">Regains <select data-bind="inventory.#${i.uid}.recharge">${selectOpts([["", "by hand"], ...Object.entries(Rules.RECHARGE)], i.recharge)}</select></label>
+            ${i.recharge && i.recharge !== "special" ? `<label class="note">How many <input style="width:6em" ${bind(`inventory.#${i.uid}.rechargeAmount`)} placeholder="all" title="A number or dice, such as 1d6 + 1. Leave empty to regain all."></label>` : ""}
+          </div>
           <div class="feat-actions">${i.source ? "" : `<label class="note">Weight (lb) <input type="number" min="0" step="0.1" style="width:5em" ${bind(`inventory.#${i.uid}.weight`, "num")}></label>`}${openLink(i.url)}</div></td></tr>`;
       }
     });
@@ -684,18 +789,94 @@ const actions = {
   death: (el) => { const ds = state.char.deathSaves, k = el.dataset.kind, i = Number(el.dataset.i); ds[k] = ds[k] > i ? i : i + 1; save(); render(); },
   damage: () => hpChange(-1),
   heal: () => hpChange(1),
-  "short-rest": () => { state.char.pactUsed = 0; save(); render(); toast("Short rest: pact slots restored. Spend hit dice by marking them used and healing."); },
+  "short-rest": () => {
+    const c = state.char;
+    c.pactUsed = 0;
+    const back = refill(c, ["short"], ["restShort"]);
+    save(); render();
+    toast(`Short rest: pact slots restored${back.length ? `. Refilled ${back.join(", ")}` : ""}. Spend hit dice by marking them used and healing.`, false, back.length ? 7000 : 4000);
+  },
   "long-rest": () => {
     const c = state.char, d = Rules.derive(c);
     c.hp.current = null; c.hp.temp = 0; c.slotsUsed = {}; c.pactUsed = 0; c.deathSaves = { s: 0, f: 0 };
     const regainAll = c.classes.some((k) => k.edition === "one");
     if (regainAll) c.hitDiceUsed = {};
     else Object.entries(d.hitDice).forEach(([f, n]) => { c.hitDiceUsed[f] = Math.max(0, (c.hitDiceUsed[f] || 0) - Math.max(1, Math.floor(n / 2))); });
-    save(); render(); toast(`Long rest: hit points and spell slots restored${regainAll ? ", all hit dice regained" : ", half your hit dice regained"}.`);
+    const back = refill(c, ["short", "long"], Rules.LONG_REST_RECHARGE);
+    const exh = Number(c.exhaustion) || 0;
+    if (exh) c.exhaustion = exh - 1;
+    save(); render();
+    toast(`Long rest: hit points and spell slots restored${regainAll ? ", all hit dice regained" : ", half your hit dice regained"}${exh ? `, exhaustion down to ${exh - 1 || "none"}` : ""}.${back.length ? ` Refilled ${back.join(", ")}.` : ""}`, false, back.length || exh ? 8000 : 4000);
+  },
+  "add-tracker": () => {
+    const t = { uid: Rules.uid(), name: "", max: 1, used: 0, reset: "long" };
+    state.char.trackers.push(t);
+    save(); render();
+    const el = app.querySelector(`[data-bind="trackers.#${t.uid}.name"]`);
+    if (el) el.focus();
+  },
+  "remove-tracker": (el) => {
+    const t = state.char.trackers.find((x) => x.uid === el.dataset.uid);
+    if (t && (!t.name || confirm(`Remove the ${t.name} tracker?`))) removeFrom("trackers", t.uid);
+  },
+  "ctr-use": (el) => setUsed(el.dataset.kind, el.dataset.uid, (u) => u + 1),
+  "ctr-regain": (el) => setUsed(el.dataset.kind, el.dataset.uid, (u) => u - 1),
+  "ctr-pip": (el) => { const i = Number(el.dataset.i); setUsed(el.dataset.kind, el.dataset.uid, (u) => (u > i ? i : i + 1)); },
+  condition: (el) => {
+    const c = state.char, name = el.dataset.name;
+    if (c.conditions.includes(name)) c.conditions = c.conditions.filter((x) => x !== name);
+    else {
+      c.conditions.push(name);
+      if (c.concentration && Rules.BREAKS_CONCENTRATION.includes(name)) {
+        toast(`${name} makes you incapacitated, so your concentration on ${c.concentration} ended.`, false, 7000);
+        c.concentration = "";
+      }
+    }
+    save(); render();
+  },
+  concentrate: (el) => {
+    const c = state.char, name = el.dataset.name;
+    if (c.concentration && c.concentration !== name) toast(`Stopped concentrating on ${c.concentration}.`);
+    c.concentration = name;
+    save(); render();
+  },
+  "end-conc": () => { state.char.concentration = ""; save(); render(); },
+  theme: () => {
+    const order = ["auto", "light", "dark"];
+    setTheme(order[(order.indexOf(currentTheme()) + 1) % order.length]);
   },
   "dismiss-hint": (el) => { state.char.dismissedHints.push(el.dataset.id); save(); render(); },
   "restore-hints": () => { state.char.dismissedHints = []; save(); render(); },
 };
+
+// Refills trackers whose reset is in `resets` and item charges whose recharge is in `recharges`.
+// Returns a short description of each for the toast.
+function refill(c, resets, recharges) {
+  const out = [];
+  c.trackers.forEach((t) => {
+    if (resets.includes(t.reset) && Number(t.used) > 0) { t.used = 0; out.push(t.name || "a tracker"); }
+  });
+  c.inventory.forEach((i) => {
+    const used = Math.min(Number(i.charges) || 0, Number(i.chargesUsed) || 0);
+    if (!used || !recharges.includes(i.recharge)) return;
+    const roll = String(i.rechargeAmount || "").trim() ? Rules.rollDice(i.rechargeAmount) : null;
+    const gained = Math.min(used, roll ? roll.total : used);
+    i.chargesUsed = used - gained;
+    out.push(`${i.name} +${gained} charge${gained === 1 ? "" : "s"}${roll && roll.rolls.length ? ` (rolled ${roll.total} on ${i.rechargeAmount})` : ""}`);
+  });
+  return out;
+}
+
+function currentTheme() { return localStorage.getItem("5e-sheet:theme") || "auto"; }
+function setTheme(t) {
+  if (t === "auto") localStorage.removeItem("5e-sheet:theme"); else localStorage.setItem("5e-sheet:theme", t);
+  document.documentElement.style.colorScheme = t === "auto" ? "" : t;
+  const btn = $("#themeBtn");
+  if (btn) {
+    btn.textContent = { auto: "◐ Auto", light: "☀ Light", dark: "☾ Dark" }[t];
+    btn.title = { auto: "Theme follows your device. Click for light.", light: "Light theme. Click for dark.", dark: "Dark theme. Click to follow your device." }[t];
+  }
+}
 
 function removeFrom(list, uid) {
   const c = state.char;
@@ -713,6 +894,10 @@ function hpChange(sign) {
     const fromTemp = Math.min(c.hp.temp || 0, left);
     c.hp.temp = (c.hp.temp || 0) - fromTemp; left -= fromTemp;
     cur = Math.max(0, cur - left);
+    if (c.concentration) {
+      if (cur === 0) { toast(`You dropped to 0 hit points, so your concentration on ${c.concentration} ended.`, false, 8000); c.concentration = ""; }
+      else toast(`Concentration check for ${c.concentration}: Constitution save DC ${Rules.concentrationDC(amt)} (your bonus ${sgn(d.saves.con.value)}).`, false, 10000);
+    }
   } else {
     cur = Math.min(d.hpMax, cur + amt);
     if (cur > 0) c.deathSaves = { s: 0, f: 0 };
@@ -741,6 +926,12 @@ app.addEventListener("change", async (e) => {
   const el = e.target;
   if (el.dataset.bind) { setFromInput(el); save(); if (!el.dataset.live) scheduleRender(); return; }
   if (el.dataset.ui === "showFuture") { state.showFuture = el.checked; render(); return; }
+  if (el.dataset.counter) {
+    const r = counterRef(el.dataset.counter, el.dataset.uid);
+    const left = parseInt(el.value, 10);
+    if (r && !isNaN(left)) setUsed(el.dataset.counter, el.dataset.uid, () => r.max - left); else render();
+    return;
+  }
   if (el.dataset.subclassFor) {
     const k = state.char.classes.find((x) => x.uid === el.dataset.subclassFor);
     if (!k) return;
@@ -801,6 +992,7 @@ document.addEventListener("drop", (e) => {
 // ------------------------------------------------------------------ boot
 
 (async function init() {
+  setTheme(currentTheme());
   render();
   try {
     await refreshList();
