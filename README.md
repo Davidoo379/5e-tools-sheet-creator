@@ -65,7 +65,7 @@ Options: `PORT=8080` changes the port. `HOST=127.0.0.1,100.x.y.z` picks which ad
 
 It's plain HTML, CSS and JavaScript, with no build step and no dependencies.
 
-5e.tools blocks automated requests, so the sheet doesn't load 5e.tools pages. It reads the page and `#name_source` part of your link, then looks up the entry in the open-source 5etools data on GitHub ([5etools-mirror-3/5etools-src](https://github.com/5etools-mirror-3/5etools-src)). Downloaded data is cached in your browser for a week.
+5e.tools blocks automated requests, so the sheet doesn't load 5e.tools pages. It reads the page and `#name_source` part of your link, then looks up the entry in the open-source 5etools data ([5etools-mirror-3/5etools-src](https://github.com/5etools-mirror-3/5etools-src)). It loads that data through the jsDelivr CDN and falls back to GitHub directly if the CDN is unavailable. Downloaded data is cached in your browser for a week.
 
 | File | What it does |
 | --- | --- |

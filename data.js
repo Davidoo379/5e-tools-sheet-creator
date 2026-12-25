@@ -1,12 +1,20 @@
 // Resolves 5e.tools links into data, in the browser.
 // 5e.tools itself blocks automated requests, so entries are looked up in the
-// open-source 5etools data (GitHub mirror), which allows cross-site fetches.
+// open-source 5etools data (GitHub mirror, via the jsDelivr CDN), which allows cross-site fetches.
 "use strict";
 
 const Data = (() => {
-  const DEFAULT_BASE = "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data";
-  const BASE = (localStorage.getItem("5e-sheet:data-url") || DEFAULT_BASE).replace(/\/+$/, "");
+  // Same files from two places: the jsDelivr CDN first (made for this kind of traffic),
+  // then GitHub directly if the CDN fails. A custom data URL replaces both.
+  const DEFAULT_BASES = [
+    "https://cdn.jsdelivr.net/gh/5etools-mirror-3/5etools-src@main/data",
+    "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data",
+  ];
+  const custom = localStorage.getItem("5e-sheet:data-url");
+  const BASES = custom ? [custom.replace(/\/+$/, "")] : DEFAULT_BASES;
+  const BASE = BASES[0];
   const CACHE_NAME = "5e-sheet-data-v1";
+  const CACHE_KEY = (path) => `https://5e-sheet.local/data/${path}`;
   const TTL = 7 * 24 * 3600 * 1000;
   const mem = new Map();
 
@@ -14,37 +22,40 @@ const Data = (() => {
 
   // ---------------------------------------------------------------- fetching
 
-  async function fetchFresh(url) {
-    let res;
-    try { res = await fetch(url); } catch (e) {
-      throw new ResolveError("Couldn't download 5e.tools data. Check your internet connection.");
+  async function fetchFresh(path) {
+    let lastStatus = null;
+    for (const base of BASES) {
+      let res;
+      try { res = await fetch(`${base}/${path}`); } catch (e) { lastStatus = "network"; continue; }
+      if (res.ok) return res;
+      if (res.status === 404) throw new ResolveError(`Data file not found: ${path}`);
+      lastStatus = res.status;
     }
-    if (res.status === 404) throw new ResolveError(`Data file not found: ${url.slice(BASE.length + 1)}`);
-    if (!res.ok) throw new ResolveError(`Couldn't download 5e.tools data (HTTP ${res.status}).`);
-    return res;
+    if (lastStatus === "network") throw new ResolveError("Couldn't download 5e.tools data. Check your internet connection.");
+    if (lastStatus === 429) throw new ResolveError("The 5e.tools data servers are limiting downloads from your connection right now. Wait a few minutes and try again.");
+    throw new ResolveError(`Couldn't download 5e.tools data (HTTP ${lastStatus}). Try again in a moment.`);
   }
 
   async function fetchData(path) {
     if (mem.has(path)) return mem.get(path);
     const p = (async () => {
-      const url = `${BASE}/${path}`;
       // Cache Storage only exists on https/localhost; elsewhere fall back to memory only.
       const cache = typeof caches !== "undefined" ? await caches.open(CACHE_NAME).catch(() => null) : null;
       if (cache) {
-        const hit = await cache.match(url);
+        const hit = await cache.match(CACHE_KEY(path));
         const at = hit && Number(hit.headers.get("x-cached-at"));
         if (hit && Date.now() - at < TTL) return hit.json();
         try {
-          const res = await fetchFresh(url);
+          const res = await fetchFresh(path);
           const text = await res.text();
-          await cache.put(url, new Response(text, { headers: { "content-type": "application/json", "x-cached-at": String(Date.now()) } })).catch(() => {});
+          await cache.put(CACHE_KEY(path), new Response(text, { headers: { "content-type": "application/json", "x-cached-at": String(Date.now()) } })).catch(() => {});
           return JSON.parse(text);
         } catch (e) {
           if (hit) return hit.json(); // stale beats nothing
           throw e;
         }
       }
-      return (await fetchFresh(url)).json();
+      return (await fetchFresh(path)).json();
     })();
     mem.set(path, p);
     p.catch(() => mem.delete(path));
