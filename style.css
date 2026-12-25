@@ -267,6 +267,15 @@ main { max-width: 1320px; margin: 0 auto; padding: 24px 24px 80px; outline: none
 .sb-via { font-family: var(--display); font-size: 0.75rem; color: var(--gilt); }
 .sb-src { font-family: var(--display); font-size: 0.75rem; color: var(--ink-3); text-align: right; }
 .sb-detail { padding: 6px 0 12px 96px; max-width: 78ch; border-bottom: 1px solid var(--rule-soft); }
+.sb-paste { padding: 10px 22px 12px; border-bottom: 1px solid var(--rule); background: var(--verdigris-soft); }
+.sb-paste label { display: block; font-family: var(--display); font-size: 0.88rem; font-weight: 600; margin-bottom: 4px; }
+.sb-paste textarea { width: 100%; font: 0.85rem/1.4 var(--text); padding: 6px 8px; border: 1px solid var(--rule); border-radius: var(--radius); background: #fff; color: var(--ink); resize: vertical; min-height: 3.2em; }
+.sb-paste-row { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; margin-top: 6px; }
+.sb-paste-row .note { flex: 1; min-width: 220px; }
+.sb-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.sb-row.stub .sb-name { font-weight: 500; color: var(--ink-2); text-decoration: none; }
+.sb-row.stub .sb-toggle { opacity: 0.45; cursor: not-allowed; }
+.sb-unpool { font-size: 0.75rem; }
 .sb-foot { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 10px 22px 14px; border-top: 1px solid var(--rule); }
 .sb-foot .note { flex: 1; min-width: 200px; }
 @media (max-width: 620px) {

@@ -28,6 +28,8 @@ Nothing to install and no account needed. Your characters are saved in your own 
 
 In the **Spells** tab, **Browse and add spells** opens your class's full spell list. Filter by level or name, click a spell to read it, and click **Add** to put it on your sheet (or **✓ Added** to take it off). It knows which list each of your classes uses, including Eldritch Knight and Arcane Trickster (Wizard list) and subclass spells such as Light Domain. Other classes' lists and every spell are there too, for feats like Magic Initiate.
 
+**My own list:** if a class list won't load, or you want a hand-picked list, paste 5e.tools links to the spells your character can choose from into the spell browser. They're saved with the character, so the list works even when the data servers can't be reached. A link pasted while offline is kept, and its details download later. You can also save any filtered class list to your own list with **Save shown spells to my own list**.
+
 Each spellcasting class also gets links to the matching filtered list on 5e.tools, e.g. [level 1 Sorcerer spells](https://5e.tools/spells.html#blankhash,flstlevel:1=1,flstclass:sorcerer=1).
 
 Anything that needs a choice, such as "choose 2 skills" or "+2/+1 to three abilities", is listed under **Choices to make**. Make the choice on the sheet, then mark the reminder done.

@@ -19,6 +19,8 @@ const Data = (() => {
   const mem = new Map();
 
   class ResolveError extends Error {}
+  // Thrown when the data servers can't be reached (as opposed to a bad link).
+  const downloadError = (msg) => Object.assign(new ResolveError(msg), { download: true });
 
   // ---------------------------------------------------------------- fetching
 
@@ -31,9 +33,9 @@ const Data = (() => {
       if (res.status === 404) throw new ResolveError(`Data file not found: ${path}`);
       lastStatus = res.status;
     }
-    if (lastStatus === "network") throw new ResolveError("Couldn't download 5e.tools data. Check your internet connection.");
-    if (lastStatus === 429) throw new ResolveError("The 5e.tools data servers are limiting downloads from your connection right now. Wait a few minutes and try again.");
-    throw new ResolveError(`Couldn't download 5e.tools data (HTTP ${lastStatus}). Try again in a moment.`);
+    if (lastStatus === "network") throw downloadError("Couldn't download 5e.tools data. Check your internet connection.");
+    if (lastStatus === 429) throw downloadError("The 5e.tools data servers are limiting downloads from your connection right now. Wait a few minutes and try again.");
+    throw downloadError(`Couldn't download 5e.tools data (HTTP ${lastStatus}). Try again in a moment.`);
   }
 
   async function fetchData(path) {

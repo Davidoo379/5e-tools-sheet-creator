@@ -39,7 +39,7 @@ const Rules = (() => {
     ABILS.forEach((a) => (abilities[a] = { base: 10, bonus: 0 }));
     return {
       version: 1, name: "", player: "", alignment: "", xp: 0, inspiration: false,
-      abilities, classes: [], species: null, background: null, feats: [], features: [], spells: [], inventory: [], companions: [],
+      abilities, classes: [], species: null, background: null, feats: [], features: [], spells: [], spellPool: [], inventory: [], companions: [],
       attacks: [], currency: { cp: 0, sp: 0, ep: 0, gp: 0, pp: 0 }, skills: {}, saves: {},
       hp: { current: null, temp: 0, maxOverride: null, bonus: 0 }, acOverride: null, acBonus: 0, speedOverride: null, initBonus: 0,
       hitDiceUsed: {}, deathSaves: { s: 0, f: 0 }, slotsUsed: {}, pactUsed: 0,
