@@ -429,15 +429,29 @@ function choicesBlock(d) {
 }
 
 function attacksBlock(c, d) {
-  const auto = d.attacks.map((a) => `<tr><td>${esc(a.name)}</td><td class="num">${esc(a.hit)}</td><td class="num">${esc(a.dmg)} <span class="muted" style="font-weight:400">${esc(a.type)}</span></td><td class="note">${esc(a.notes)}</td><td></td></tr>`).join("");
-  const custom = c.attacks.map((a) => `<tr>
+  const U = (a) => a.toUpperCase();
+  const statSel = (path, value, blank, title) => `<select class="cell stat" data-bind="${esc(path)}" aria-label="Stat used to hit" title="${esc(title)}">${selectOpts([...(blank ? [["", "—"]] : []), ...Rules.ABILS.map((a) => [a, U(a)])], value)}</select>`;
+  const profBox = (path, on, title, disabled) => `<input type="checkbox" class="prep" data-bind="${esc(path)}" data-type="bool" ${on ? "checked" : ""} ${disabled ? "disabled" : ""} aria-label="Proficient" title="${esc(title)}">`;
+  const auto = d.attacks.map((a) => `<tr><td>${esc(a.name)}</td>
+    <td>${statSel(`inventory.#${a.uid}.atkAbil`, a.abil, false, `Stat used to hit. Default for this weapon: ${U(a.autoAbil)}`)}</td>
+    <td class="ctr">${profBox(`inventory.#${a.uid}.atkProf`, a.prof, `Proficient. Auto-detected: ${a.autoProf ? "yes" : "no"}`)}</td>
+    <td class="num">${esc(a.hit)}</td><td class="num">${esc(a.dmg)} <span class="muted" style="font-weight:400">${esc(a.type)}</span></td><td class="note">${esc(a.notes)}</td><td></td></tr>`).join("");
+  const custom = c.attacks.map((a) => {
+    const x = d.customAttacks.find((y) => y.uid === a.uid) || { abil: "", prof: true, hit: null };
+    const hitCell = x.abil
+      ? `<b>${esc(x.hit)}</b> <input class="cell" style="width:2.6em" ${bind(`attacks.#${a.uid}.hit`, "", 'aria-label="Extra attack bonus" placeholder="+0" title="Extra bonus, e.g. +1 for a magic weapon"')}>`
+      : `<input class="cell" style="width:3.5em" ${bind(`attacks.#${a.uid}.hit`, "", 'aria-label="Attack bonus" placeholder="+0"')}>`;
+    return `<tr>
     <td><input class="cell" ${bind(`attacks.#${a.uid}.name`, "", 'aria-label="Attack name" placeholder="Name"')} data-live="1"></td>
-    <td class="num"><input class="cell" style="width:3.5em" ${bind(`attacks.#${a.uid}.hit`, "", 'aria-label="Attack bonus" placeholder="+0"')} data-live="1"></td>
+    <td>${statSel(`attacks.#${a.uid}.abil`, x.abil, true, "Stat used to hit. Pick — to type the whole bonus yourself")}</td>
+    <td class="ctr">${profBox(`attacks.#${a.uid}.prof`, x.prof, "Proficient", !x.abil)}</td>
+    <td class="num">${hitCell}</td>
     <td class="num"><input class="cell" ${bind(`attacks.#${a.uid}.dmg`, "", 'aria-label="Damage" placeholder="1d6 + 2 fire"')} data-live="1"></td>
     <td><input class="cell" ${bind(`attacks.#${a.uid}.notes`, "", 'aria-label="Notes" placeholder="Notes"')} data-live="1"></td>
-    <td><button class="icon-btn" data-action="remove-attack" data-uid="${a.uid}" aria-label="Remove attack">×</button></td></tr>`).join("");
+    <td><button class="icon-btn" data-action="remove-attack" data-uid="${a.uid}" aria-label="Remove attack">×</button></td></tr>`;
+  }).join("");
   return `<div class="block" style="margin-top:22px"><h2 class="section-title">Attacks <span class="aside"><button class="small-btn" data-action="add-attack">Add attack</button></span></h2>
-    ${auto || custom ? `<div class="table-wrap"><table class="table"><thead><tr><th style="width:28%">Name</th><th style="width:10%">Hit</th><th style="width:28%">Damage</th><th>Notes</th><th style="width:24px"></th></tr></thead><tbody>${auto}${custom}</tbody></table></div>`
+    ${auto || custom ? `<div class="table-wrap"><table class="table attacks"><thead><tr><th style="width:22%">Name</th><th style="width:4.5em">Stat</th><th style="width:3em" class="ctr">Prof</th><th style="width:5.5em">Hit</th><th style="width:24%">Damage</th><th>Notes</th><th style="width:24px"></th></tr></thead><tbody>${auto}${custom}</tbody></table></div>`
       : `<p class="empty">Equip a weapon in your inventory to see its attack here, or add a custom attack.</p>`}
   </div>`;
 }
@@ -768,7 +782,7 @@ const actions = {
   "remove-item": (el) => removeFrom("inventory", el.dataset.uid),
   "remove-companion": (el) => removeFrom("companions", el.dataset.uid),
   "remove-attack": (el) => removeFrom("attacks", el.dataset.uid),
-  "add-attack": () => { state.char.attacks.push({ uid: Rules.uid(), name: "", hit: "", dmg: "", notes: "" }); save(); render(); },
+  "add-attack": () => { state.char.attacks.push({ uid: Rules.uid(), name: "", abil: "str", prof: true, hit: "", dmg: "", notes: "" }); save(); render(); },
   "add-item": () => {
     const input = $("#customItem");
     const name = input.value.trim();

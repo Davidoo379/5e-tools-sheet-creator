@@ -242,9 +242,11 @@ const Rules = (() => {
     c.inventory.filter((i) => i.weapon && i.equipped && i.dmg1).forEach((i) => {
       const finesse = i.properties.includes("F");
       const ranged = i.type === "R";
-      let abil = ranged ? "dex" : "str";
-      if (finesse) abil = ab.dex.mod >= ab.str.mod ? "dex" : "str";
-      const prof = isWeaponProficient(c, i, profs);
+      let autoAbil = ranged ? "dex" : "str";
+      if (finesse) autoAbil = ab.dex.mod >= ab.str.mod ? "dex" : "str";
+      const autoProf = isWeaponProficient(c, i, profs);
+      const abil = ABILS.includes(i.atkAbil) ? i.atkAbil : autoAbil;
+      const prof = typeof i.atkProf === "boolean" ? i.atkProf : autoProf;
       const atkBonus = i.bonusWeapon + i.bonusWeaponAttack;
       const dmgBonus = i.bonusWeapon + i.bonusWeaponDamage + ab[abil].mod;
       const hit = ab[abil].mod + (prof ? pb : 0) + atkBonus;
@@ -256,9 +258,18 @@ const Rules = (() => {
       i.properties.forEach((p) => { if (!["V"].includes(p) && PROPS[p]) notes.push(PROPS[p]); });
       if (i.mastery.length) notes.push(`Mastery: ${i.mastery.join(", ")}`);
       if (!prof) notes.push("not proficient");
-      list.push({ name: i.name, hit: fmt(hit), dmg, type: DMG[i.dmgType] || i.dmgType, notes: notes.join(", "), auto: true });
+      list.push({ name: i.name, hit: fmt(hit), dmg, type: DMG[i.dmgType] || i.dmgType, notes: notes.join(", "), auto: true, uid: i.uid, abil, prof, autoAbil, autoProf });
     });
     return list;
+  }
+
+  // Custom attacks: with a stat picked, the Hit box is an extra bonus on top of stat + proficiency.
+  function customAttacks(c, ab, pb) {
+    return c.attacks.map((a) => {
+      const abil = ABILS.includes(a.abil) ? a.abil : "";
+      const prof = a.prof !== false;
+      return { uid: a.uid, abil, prof, hit: abil ? fmt(ab[abil].mod + (prof ? pb : 0) + num(a.hit)) : null };
+    });
   }
 
   function armorClass(c, ab) {
@@ -450,7 +461,7 @@ const Rules = (() => {
     c.classes.forEach((k) => { const f = (k.hd && k.hd.faces) || 8; hitDice[f] = (hitDice[f] || 0) + (Number(k.level) || 0); });
     return {
       ab, pb, level, profs, saves, skills, init, ac, speed, otherSpeeds, hpMax: max, sc, hitDice,
-      attacks: attacks(c, ab, pb, profs), passive: 10 + skills.perception.value,
+      attacks: attacks(c, ab, pb, profs), customAttacks: customAttacks(c, ab, pb), passive: 10 + skills.perception.value,
       passiveInv: 10 + skills.investigation.value, passiveIns: 10 + skills.insight.value,
       weight, coinWeight: coins / 50, capacity: ab.str.total * 15, hints: hints(c),
       attuned: c.inventory.filter((i) => i.attuned).length,
