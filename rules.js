@@ -298,6 +298,23 @@ const Rules = (() => {
     return Math.max(1, hp + Number(c.hp.bonus || 0));
   }
 
+  // Which class's spell list a caster uses (Eldritch Knight and Arcane Trickster use Wizard's).
+  function spellListClass(k, src) {
+    if (src !== k.subclass) return k.name;
+    const txt = JSON.stringify(k.subclass.additionalSpells || []);
+    const m = /class=([A-Za-z ]+)/.exec(txt);
+    return m ? m[1].trim() : k.name;
+  }
+
+  // Highest slot level for one class on its own.
+  function singleCasterLevel(prog, lvl, classic) {
+    if (prog === "full") return lvl;
+    if (prog === "artificer") return Math.ceil(lvl / 2);
+    if (prog === "1/2") return classic && lvl < 2 ? 0 : Math.ceil(lvl / 2);
+    if (prog === "1/3") return lvl < 3 ? 0 : Math.ceil(lvl / 3);
+    return 0;
+  }
+
   function spellcasting(c, ab, pb) {
     const casters = [];
     let casterLevel = 0, casterClasses = 0, pact = null;
@@ -317,6 +334,8 @@ const Rules = (() => {
         cantrips: src.cantripProgression ? src.cantripProgression[idx] : null,
         prepared: src.preparedSpellsProgression ? src.preparedSpellsProgression[idx] : null,
         known: src.spellsKnownProgression ? src.spellsKnownProgression[idx] : null,
+        classUid: k.uid, listClass: spellListClass(k, src), listSource: k.source, subclass: k.subclass,
+        maxLevel: prog === "pact" ? (PACT[Math.min(20, Math.max(1, lvl))] || [0, 0])[1] : (SLOT_TABLE[Math.min(20, singleCasterLevel(prog, lvl, (k.edition || "classic") !== "one"))] || []).length,
       });
       const classic = (k.edition || "classic") !== "one";
       if (prog === "pact") { pact = PACT[Math.min(20, Math.max(1, lvl))]; return; }
@@ -329,7 +348,8 @@ const Rules = (() => {
       } else if (prog === "1/3") casterLevel += multi ? Math.floor(lvl / 3) : (lvl < 3 ? 0 : Math.ceil(lvl / 3));
     });
     const slots = SLOT_TABLE[Math.min(20, casterLevel)] || [];
-    return { casters, slots, pact };
+    const maxLevel = Math.max(slots.length, pact ? pact[1] : 0);
+    return { casters, slots, pact, maxLevel };
   }
 
   // ------------------------------------------------------------------ pending choices
@@ -494,7 +514,7 @@ const Rules = (() => {
   function sizeName(sz) { return ({ T: "Tiny", S: "Small", M: "Medium", L: "Large", H: "Huge", G: "Gargantuan" })[sz] || sz; }
 
   return {
-    ABILS, ABIL_NAMES, SKILLS, SCHOOLS, DMG, PROPS, newCharacter, applyImport, normalizeItem, derive, mod, fmt, uid, titleCase, stripTags,
+    ABILS, ABIL_NAMES, SKILLS, SCHOOLS, DMG, PROPS, newCharacter, applyImport, normalizeItem, normalizeSpell, derive, mod, fmt, uid, titleCase, stripTags,
     spellLevelSchool, spellTime, spellRange, spellComponents, spellDuration, isConc, isRitual, itemMeta, sizeName, totalLevel,
   };
 })();

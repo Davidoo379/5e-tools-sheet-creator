@@ -26,7 +26,7 @@ CHAR_DIR = os.path.join(ROOT, "characters")
 PORT = int(os.environ.get("PORT", "5050"))
 
 # Only the app's own files are served; nothing else in the folder is exposed.
-STATIC_FILES = {"index.html", "style.css", "app.js", "data.js", "store.js", "render.js", "rules.js"}
+STATIC_FILES = {"index.html", "style.css", "app.js", "data.js", "store.js", "render.js", "rules.js", "spellbook.js"}
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 

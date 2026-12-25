@@ -24,6 +24,12 @@ Nothing to install and no account needed. Your characters are saved in your own 
 | `optionalfeatures.html`, `rewards.html`, `charcreationoptions.html` | Adds the entry under Other features (e.g. Eldritch Invocations, Maneuvers, Epic Boons). |
 | `bestiary.html` | Adds a companion with its full stat block (familiars, mounts, Wild Shape forms). |
 
+### Adding spells
+
+In the **Spells** tab, **Browse and add spells** opens your class's full spell list. Filter by level or name, click a spell to read it, and click **Add** to put it on your sheet (or **✓ Added** to take it off). It knows which list each of your classes uses, including Eldritch Knight and Arcane Trickster (Wizard list) and subclass spells such as Light Domain. Other classes' lists and every spell are there too, for feats like Magic Initiate.
+
+Each spellcasting class also gets links to the matching filtered list on 5e.tools, e.g. [level 1 Sorcerer spells](https://5e.tools/spells.html#blankhash,flstlevel:1=1,flstclass:sorcerer=1).
+
 Anything that needs a choice, such as "choose 2 skills" or "+2/+1 to three abilities", is listed under **Choices to make**. Make the choice on the sheet, then mark the reminder done.
 
 ### What it works out for you
@@ -68,6 +74,7 @@ It's plain HTML, CSS and JavaScript, with no build step and no dependencies.
 | `data.js` | Turns 5e.tools links into data |
 | `rules.js` | The 5e rules: modifiers, AC, HP, attacks, spell slots, pending choices |
 | `render.js` | Renders 5etools-formatted rules text |
+| `spellbook.js` | The Browse and add spells window |
 | `store.js` | Saves characters in the browser, or through `server.py` when it's running |
 | `server.py` | Optional local server that stores characters as files |
 

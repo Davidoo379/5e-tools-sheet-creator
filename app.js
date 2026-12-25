@@ -454,10 +454,21 @@ function featuresPanel(c, d) {
 function spellsPanel(c, d) {
   const sc = d.sc;
   let html = "";
+  html += `<div class="spell-toolbar"><button class="btn btn-primary" data-action="spellbook">Browse and add spells</button>
+    <span class="note">Pick spells from your class's full list, or paste spell links into the bar at the top.</span></div>`;
   if (sc.casters.length) {
-    html += `<div class="casters">${sc.casters.map((k) => `<div class="caster"><h4>${esc(k.name)}${k.abil ? ` <span class="muted" style="font-weight:400">${Rules.ABIL_NAMES[k.abil]}</span>` : ""}</h4>
+    html += `<div class="casters">${sc.casters.map((k, i) => {
+      const levels = [];
+      if (k.cantrips) levels.push([0, "Cantrips"]);
+      for (let l = 1; l <= k.maxLevel; l++) levels.push([l, `Level ${l}`]);
+      return `<div class="caster"><h4>${esc(k.name)}${k.abil ? ` <span class="muted" style="font-weight:400">${Rules.ABIL_NAMES[k.abil]}</span>` : ""}</h4>
       <div class="nums"><div><b>${k.dc ?? "—"}</b><span>Spell save DC</span></div><div><b>${k.atk ?? "—"}</b><span>Spell attack</span></div></div>
-      <div class="counts">${[k.cantrips != null && `${k.cantrips} cantrips`, k.prepared != null && `${k.prepared} prepared spells`, k.known != null && `${k.known} spells known`].filter(Boolean).join(", ")}</div></div>`).join("")}</div>`;
+      <div class="counts">${[k.cantrips != null && `${k.cantrips} cantrips`, k.prepared != null && `${k.prepared} prepared spells`, k.known != null && `${k.known} spells known`].filter(Boolean).join(", ")}</div>
+      ${levels.length ? `<div class="list-links"><span class="note">${esc(k.listClass)} spells on 5e.tools:</span>
+        ${levels.map(([l, label]) => `<a class="list-link" href="${esc(Data.spellListUrl(k.listClass, l))}" target="_blank" rel="noopener" title="Open the ${esc(label.toLowerCase())} ${esc(k.listClass)} spell list on 5e.tools">${label}</a>`).join("")}</div>` : ""}
+      <button class="small-btn" data-action="spellbook" data-caster="${i}" style="margin-top:8px">Browse the ${esc(k.listClass)} list</button>
+      </div>`;
+    }).join("")}</div>`;
   }
   const slotPips = (lvl, n) => {
     const used = Number(c.slotsUsed[lvl] || 0);
@@ -469,14 +480,16 @@ function spellsPanel(c, d) {
       <span class="note">filled = used</span></div>`;
   }
   if (!c.spells.length) {
-    return html + `<p class="empty">No spells yet. Paste a spell link from 5e.tools, such as <code>https://5e.tools/spells.html#fire%20bolt_xphb</code>. Alt-click any spell named in a feature's text to add it.</p>`;
+    return html + `<p class="empty">No spells yet. Use <b>Browse and add spells</b> to pick from your class's list, or paste a spell link from 5e.tools, such as <code>https://5e.tools/spells.html#fire%20bolt_xphb</code>. You can also Alt-click any spell named in a feature's text.</p>`;
   }
   const byLevel = {};
   c.spells.forEach((s) => { (byLevel[s.level || 0] = byLevel[s.level || 0] || []).push(s); });
   Object.keys(byLevel).sort((a, b) => a - b).forEach((lvl) => {
     const list = byLevel[lvl].sort((a, b) => a.name.localeCompare(b.name));
     const prepCount = list.filter((s) => s.prepared).length;
-    html += `<h3 class="spell-level-head">${lvl === "0" ? "Cantrips" : `Level ${lvl}`}${lvl !== "0" ? `<span class="note" style="font-weight:400">${prepCount} prepared</span>` : ""}</h3>`;
+    const main = sc.casters[0];
+    html += `<h3 class="spell-level-head">${lvl === "0" ? "Cantrips" : `Level ${lvl}`}${lvl !== "0" ? `<span class="note" style="font-weight:400">${prepCount} prepared</span>` : ""}
+      <span class="level-tools"><button class="link-btn" data-action="spellbook" data-level="${lvl}">Add more</button>${main ? `<a class="link-btn" href="${esc(Data.spellListUrl(main.listClass, Number(lvl)))}" target="_blank" rel="noopener">${esc(main.listClass)} list on 5e.tools</a>` : ""}</span></h3>`;
     html += list.map((s) => {
       const key = `spell:${s.uid}`;
       const open = state.printing || state.open.has(key);
@@ -490,7 +503,7 @@ function spellsPanel(c, d) {
         </button></div>
         ${open ? `<div class="feat-body rt" style="padding-left:25px">
           <p class="feat-meta" style="font-style:italic">${esc(Rules.spellLevelSchool(s))}${Rules.isRitual(s) ? " (ritual)" : ""}</p>
-          <div class="spell-facts"><div style="grid-column: span 2"><b>Casting time</b>${esc(Rules.spellTime(s))}</div><div><b>Range</b>${esc(Rules.spellRange(s))}</div>
+          <div class="spell-facts"><div><b>Casting time</b>${esc(Rules.spellTime(s))}</div><div><b>Range</b>${esc(Rules.spellRange(s))}</div>
           <div><b>Components</b>${esc(Rules.spellComponents(s))}</div><div><b>Duration</b>${esc(Rules.spellDuration(s))}</div></div>
           ${R.entries(s.entries)}${R.entries(s.entriesHigherLevel)}
           <div class="feat-actions">${openLink(s.url)}<button class="small-btn danger" data-action="remove-spell" data-uid="${s.uid}">Remove spell</button></div>
@@ -626,6 +639,7 @@ const actions = {
   },
   print: () => { if (!state.char) return; state.printing = true; render(); setTimeout(() => window.print(), 50); },
   tab: (el) => { state.tab = el.dataset.tab; render(); },
+  spellbook: (el) => Spellbook.open({ casterIdx: el.dataset.caster != null ? Number(el.dataset.caster) : 0, level: el.dataset.level != null ? el.dataset.level : "all" }),
   toggle: (el) => { const k = el.dataset.key; state.open.has(k) ? state.open.delete(k) : state.open.add(k); render(); },
   inspiration: () => { state.char.inspiration = !state.char.inspiration; save(); render(); },
   "cycle-skill": (el) => {

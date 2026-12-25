@@ -473,5 +473,60 @@ const Data = (() => {
     return result;
   }
 
-  return { resolve, subclass, clearCache, parseUrl, ResolveError, BASE };
+  // ---------------------------------------------------------------- spell lists
+
+  async function spellFile(source) {
+    const index = await fetchData("spells/index.json");
+    const hit = Object.entries(index).find(([src]) => lc(src) === lc(source));
+    if (!hit) return [];
+    return (await fetchData(`spells/${hit[1]}`)).spell || [];
+  }
+
+  // All spells on a class's list. Each result: { spell, via } where via is
+  // "class", "expanded" (optional list from another book) or a subclass name.
+  // className null = every spell.
+  async function spellsForClass({ className, classSource, subclass }) {
+    const lookup = await fetchData("generated/gendata-spell-source-lookup.json");
+    const index = await fetchData("spells/index.json");
+    const wanted = new Map(); // "source|name" -> via
+    const cn = lc(className), cs = lc(classSource);
+    const has = (obj, src, name) => Object.entries(obj || {}).some(([s, classes]) => lc(s) === src
+      && Object.keys(classes || {}).some((c) => lc(c) === name));
+    for (const [spellSrc, spells] of Object.entries(lookup)) {
+      for (const [spellName, info] of Object.entries(spells)) {
+        const key = `${spellSrc}|${spellName}`;
+        if (!className) { wanted.set(key, "class"); continue; }
+        if (has(info.class, cs, cn)) { wanted.set(key, "class"); continue; }
+        if (subclass) {
+          const sc = Object.entries(info.subclass || {}).find(([s]) => lc(s) === cs);
+          const byClass = sc && Object.entries(sc[1]).find(([c]) => lc(c) === cn);
+          const bySrc = byClass && Object.entries(byClass[1]).find(([s]) => lc(s) === lc(subclass.source));
+          const hit = bySrc && Object.entries(bySrc[1]).find(([short]) => lc(short) === lc(subclass.shortName));
+          if (hit) { wanted.set(key, hit[1].name || subclass.shortName); continue; }
+        }
+        if (has(info.classVariant, cs, cn)) wanted.set(key, "expanded");
+      }
+    }
+    const sources = new Set([...wanted.keys()].map((k) => k.split("|")[0]));
+    const files = await Promise.all(Object.keys(index).filter((s) => sources.has(lc(s))).map((s) => spellFile(s)));
+    const out = [];
+    for (const list of files) {
+      for (const sp of list) {
+        const via = wanted.get(`${lc(sp.source)}|${lc(sp.name)}`);
+        if (via) out.push({ spell: sp, via });
+      }
+    }
+    out.sort((a, b) => (a.spell.level - b.spell.level) || a.spell.name.localeCompare(b.spell.name));
+    return out;
+  }
+
+  // Link to a filtered spell list on 5e.tools, e.g. level 1 Sorcerer spells.
+  function spellListUrl(className, level) {
+    const parts = ["blankhash"];
+    if (level != null) parts.push(`flstlevel:${level}=1`);
+    if (className) parts.push(`flstclass:${encodeURIComponent(lc(className))}=1`);
+    return `https://5e.tools/spells.html#${parts.join(",")}`;
+  }
+
+  return { resolve, subclass, clearCache, parseUrl, ResolveError, BASE, spellsForClass, spellListUrl };
 })();
